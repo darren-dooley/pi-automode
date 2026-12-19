@@ -18,9 +18,10 @@ For each Pi `tool_call` event, the extension does this:
 10. Run path-deny checks, including recursive search scopes and symlink aliases.
 11. If an ask rule was accepted, skip all deterministic allow tiers.
 12. Otherwise, apply the inside-working-directory, `permissions.allow`, and read-only tiers in that order.
-13. Send every remaining action through a one-token conservative filter.
-14. If the filter requests review, run structured classifier review.
-15. Persist state and update the UI status and denial history.
+13. If the [Jev prefilter](configuration.md#jev-prefilter) is enabled, let it fast-allow a routine, requested action. It never blocks; anything else continues to step 14. Accepted ask rules and protected writes skip it.
+14. Send every remaining action through a one-token conservative filter.
+15. If the filter requests review, run structured classifier review.
+16. Persist state and update the UI status and denial history.
 
 The default posture is fail-closed. Invalid output blocks the action after the existing output retries. Infrastructure failures can try explicitly configured fallback models; if all models fail, pi-automode blocks the action.
 

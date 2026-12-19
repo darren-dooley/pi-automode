@@ -196,6 +196,12 @@ function selectToolEntries(
   };
 }
 
+/** Text of the newest user message on the active branch, or "" when there is none. */
+export function latestUserMessage(ctx: ExtensionContext): string {
+  const users = collectTranscriptEntries(ctx).filter((entry) => entry.kind === "user");
+  return users.at(-1)?.text ?? "";
+}
+
 /** Build classifier evidence from user text and assistant tool-call payloads only. */
 export function buildClassifierTranscript(
   ctx: ExtensionContext,

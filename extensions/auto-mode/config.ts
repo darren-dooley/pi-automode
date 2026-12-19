@@ -17,12 +17,14 @@ import {
   DEFAULT_ENVIRONMENT,
   DEFAULT_FAST_CLASSIFIER_MAX_TOKENS,
   DEFAULT_HARD_DENY,
+  DEFAULT_JEV_CONFIG,
   DEFAULT_LOG_CONFIG,
   DEFAULT_MAX_TOOL_TRANSCRIPT_TOKENS,
   DEFAULT_MAX_USER_TRANSCRIPT_TOKENS,
   DEFAULT_PROTECTED_PATHS,
   DEFAULT_SOFT_DENY,
   MAX_CLASSIFIER_TIMEOUT_MS,
+  MAX_JEV_TIMEOUT_MS,
   PI_PROJECT_LOCAL_SETTINGS,
   PI_PROJECT_SHARED_SETTINGS,
   piGlobalSettingsPaths,
@@ -39,6 +41,7 @@ import type {
   ClassifierReasoningLevel,
   ConfigLoadResult,
   EffectiveConfig,
+  JevConfig,
   LoadedSettingsFile,
   LogConfig,
   SettingsFile,
@@ -298,6 +301,7 @@ export function validateSettingsFile(
         "hard_deny",
         "hardDeny",
         "log",
+        "jev",
       ]);
       for (const key of Object.keys(autoMode)) {
         if (!knownAutoMode.has(key)) {
@@ -421,6 +425,9 @@ export function validateSettingsFile(
       if (hasOwn(autoMode, "log")) {
         validateLogSetting(autoMode.log, source, diagnostics);
       }
+      if (hasOwn(autoMode, "jev")) {
+        validateJevSetting(autoMode.jev, source, diagnostics);
+      }
     }
   }
 
@@ -534,6 +541,66 @@ function mergeLog(
   return {
     enabled: typeof patch.enabled === "boolean" ? patch.enabled : base.enabled,
     classifierIo: typeof patch.classifierIo === "boolean" ? patch.classifierIo : base.classifierIo,
+  };
+}
+
+function validProbability(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) &&
+    value >= 0 && value <= 1;
+}
+
+function validJevTimeout(value: unknown): value is number {
+  return Number.isInteger(value) &&
+    Number(value) >= 100 &&
+    Number(value) <= MAX_JEV_TIMEOUT_MS;
+}
+
+function validateJevSetting(
+  value: unknown,
+  source: string,
+  diagnostics: string[],
+): void {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    diagnostics.push(`${source}: autoMode.jev must be an object`);
+    return;
+  }
+  const jev = value as Record<string, unknown>;
+  for (const key of Object.keys(jev)) {
+    if (!hasOwn(DEFAULT_JEV_CONFIG, key)) {
+      diagnostics.push(`${source}: unknown autoMode.jev key ${key}`);
+    }
+  }
+  if (hasOwn(jev, "enabled") && typeof jev.enabled !== "boolean") {
+    diagnostics.push(`${source}: autoMode.jev.enabled must be a boolean`);
+  }
+  if (hasOwn(jev, "model") && !isValidClassifierModel(jev.model)) {
+    diagnostics.push(`${source}: autoMode.jev.model must be a provider/model string`);
+  }
+  for (const key of ["maxRisk", "minRequested"] as const) {
+    if (hasOwn(jev, key) && !validProbability(jev[key])) {
+      diagnostics.push(`${source}: autoMode.jev.${key} must be a number from 0 through 1`);
+    }
+  }
+  if (hasOwn(jev, "timeoutMs") && !validJevTimeout(jev.timeoutMs)) {
+    diagnostics.push(
+      `${source}: autoMode.jev.timeoutMs must be an integer from 100 through ${MAX_JEV_TIMEOUT_MS}`,
+    );
+  }
+}
+
+function mergeJev(
+  base: JevConfig,
+  patch: Partial<JevConfig> | undefined,
+): JevConfig {
+  if (!patch || typeof patch !== "object" || Array.isArray(patch)) return base;
+  return {
+    enabled: typeof patch.enabled === "boolean" ? patch.enabled : base.enabled,
+    model: isValidClassifierModel(patch.model) ? patch.model : base.model,
+    maxRisk: validProbability(patch.maxRisk) ? patch.maxRisk : base.maxRisk,
+    minRequested: validProbability(patch.minRequested)
+      ? patch.minRequested
+      : base.minRequested,
+    timeoutMs: validJevTimeout(patch.timeoutMs) ? patch.timeoutMs : base.timeoutMs,
   };
 }
 
@@ -667,6 +734,7 @@ function applyAutoModeScalars(
       ? settings.maxToolTranscriptTokens
       : base.maxToolTranscriptTokens,
     log: mergeLog(base.log, settings.log),
+    jev: mergeJev(base.jev, settings.jev),
   };
 }
 
@@ -716,6 +784,7 @@ export function buildEffectiveConfigFromSources(
     permissionAsk: [],
     permissionAllow: [],
     log: { ...DEFAULT_LOG_CONFIG },
+    jev: { ...DEFAULT_JEV_CONFIG },
   };
 
   const globalSettings = sources.globalSettings ?? [];

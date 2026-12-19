@@ -236,3 +236,20 @@ export const DEFAULT_LOG_CONFIG = {
   enabled: false,
   classifierIo: false,
 };
+
+/**
+ * Default Jev prefilter config: off. When enabled, a decision model scores the
+ * action before the chat classifier and can only fast-allow; it never blocks.
+ */
+export const DEFAULT_JEV_CONFIG = {
+  enabled: false,
+  model: "openrouter/typesafe/jev-1.14",
+  /** Fast-allow only when P(risky) is below this value. */
+  maxRisk: 0.15,
+  /** Fast-allow only when P(requested by the user) is at least this value. */
+  minRequested: 0.5,
+  timeoutMs: 3000,
+};
+
+/** Upper bound for the Jev prefilter request timeout. */
+export const MAX_JEV_TIMEOUT_MS = 15_000;

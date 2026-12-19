@@ -36,6 +36,16 @@ export type LogConfig = {
   classifierIo: boolean;
 };
 
+/** Jev decision-model prefilter. It can fast-allow an action but never blocks one. */
+export type JevConfig = {
+  enabled: boolean;
+  /** Classifier model as provider/model-id, e.g. `openrouter/typesafe/jev-1.14`. */
+  model: string;
+  maxRisk: number;
+  minRequested: number;
+  timeoutMs: number;
+};
+
 export type AutoModeSettings = {
   enabled?: boolean;
   classifierModel?: string;
@@ -61,6 +71,7 @@ export type AutoModeSettings = {
   hard_deny?: unknown;
   hardDeny?: unknown;
   log?: Partial<LogConfig>;
+  jev?: Partial<JevConfig>;
 };
 
 export type SettingsFile = {
@@ -109,6 +120,7 @@ export type EffectiveConfig = {
   permissionAsk: ToolPattern[];
   permissionAllow: ToolPattern[];
   log: LogConfig;
+  jev: JevConfig;
 };
 
 export type AutoModeState = {
@@ -120,6 +132,10 @@ export type AutoModeState = {
   blockedActions: number;
   classifierAllowed: number;
   classifierDenied: number;
+  /** Actions the Jev prefilter fast-allowed. Absent in state saved before the prefilter existed. */
+  jevAllowed?: number;
+  /** Outcome of the most recent Jev prefilter call, for status output. */
+  lastJev?: string;
   recentDenials: DenialRecord[];
 };
 
@@ -142,7 +158,8 @@ export type DecisionKind =
   | DenialRecord["kind"]
   | "permissions.allow"
   | "read-only"
-  | "inside-working-directory";
+  | "inside-working-directory"
+  | "jev";
 
 export type ClassificationDecision = {
   decision: "allow" | "block";

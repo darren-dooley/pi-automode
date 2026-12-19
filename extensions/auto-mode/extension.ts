@@ -32,6 +32,7 @@ import {
   writeGlobalClassifierModel,
 } from "./config.ts";
 import { deterministicHardDeny } from "./hard-deny.ts";
+import { defaultJevPrefilter, type JevPrefilter } from "./jev.ts";
 import {
   createLogger,
   newDecisionId,
@@ -121,6 +122,8 @@ export type PiAutomodeOptions = {
   loadConfig?: (cwd: string, projectTrusted: boolean) => EffectiveConfig;
   /** Override classifier calls in tests so unit tests never need a real LLM/API key. */
   classifyAction?: ClassifyAction;
+  /** Override Jev prefilter calls in tests so unit tests never need a real API key. */
+  jevPrefilter?: JevPrefilter;
   /** Override classifier-model persistence in tests. Runtime code writes the active global config. */
   saveClassifierModel?: (classifierModel: string) => void;
   /** Override global config migration and path selection in tests. */
@@ -183,6 +186,7 @@ function logClassifierIo(decision: ClassifyResult, log: LogCtx): void {
 /** Create a Pi extension instance. Default export uses production dependencies. */
 export function createPiAutomode(options: PiAutomodeOptions = {}) {
   const classify = options.classifyAction ?? defaultClassifyAction;
+  const jevPrefilter = options.jevPrefilter ?? defaultJevPrefilter;
   const now = options.now ?? (() => new Date());
 
   return function piAutomode(pi: ExtensionAPI) {
@@ -755,10 +759,47 @@ export function createPiAutomode(options: PiAutomodeOptions = {}) {
         );
       }
 
+      const action = serializeClassifierAction(event.toolName, input);
+
+      // Jev prefilter. It can only fast-allow; "review" falls through to the
+      // classifier. Accepted ask rules and protected writes skip it, the same
+      // way they skip every other allow tier.
+      if (cfg.jev.enabled && !askRequiresClassifier) {
+        let protectedWrite = false;
+        if (event.toolName === "write" || event.toolName === "edit") {
+          const inputPath = extractInputPath(event.toolName, input);
+          const resolved = inputPath === undefined
+            ? undefined
+            : resolveToolInputPath(event.toolName, ctx.cwd, inputPath) ??
+              inputPath;
+          protectedWrite = resolved === undefined ||
+            isProtectedPath(
+              resolvePathForPolicy(resolved) ?? resolved,
+              ctx.cwd,
+              cfg.protectedPaths,
+            );
+        }
+        if (!protectedWrite) {
+          const jev = await jevPrefilter(ctx, cfg, action);
+          state.lastJev = `${jev.decision}: ${jev.reason} (${jev.durationMs}ms)`;
+          if (jev.decision === "allow") {
+            state.jevAllowed = (state.jevAllowed ?? 0) + 1;
+            return allow(
+              ctx,
+              "jev",
+              jev.reason,
+              event.toolName,
+              summary,
+              logCtx,
+            );
+          }
+        }
+      }
+
       const decision = await classify(
         ctx,
         cfg,
-        serializeClassifierAction(event.toolName, input),
+        action,
         loadedContext,
       );
       state.lastClassifier = decision.classifier;

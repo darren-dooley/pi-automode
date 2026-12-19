@@ -2,6 +2,7 @@ import { realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+	DEFAULT_JEV_CONFIG,
 	DEFAULT_LOG_CONFIG,
 	DEFAULT_PROTECTED_PATHS,
 	analyzeBash,
@@ -9,6 +10,7 @@ import {
 	type AutoModeState,
 	type ClassificationDecision,
 	type EffectiveConfig,
+	type JevPrefilterResult,
 } from "../extensions/auto-mode.ts";
 
 type Handler = (event: any, ctx: any) => unknown | Promise<unknown>;
@@ -161,6 +163,7 @@ export function baseConfig(overrides: Partial<EffectiveConfig> = {}): EffectiveC
 		permissionAsk: [],
 		permissionAllow: [],
 		log: { ...DEFAULT_LOG_CONFIG },
+		jev: { ...DEFAULT_JEV_CONFIG },
 		...overrides,
 	};
 }
@@ -179,21 +182,33 @@ export function baseState(overrides: Partial<AutoModeState> = {}): AutoModeState
 export async function setupHookTest(options: {
 	config?: EffectiveConfig;
 	classifier?: () => Promise<ClassificationDecision>;
+	jev?: () => Promise<JevPrefilterResult>;
 	ctx?: ReturnType<typeof createFakeCtx>;
 	analyze?: typeof analyzeBash;
 } = {}) {
 	const fake = createFakePi();
 	let classifierCalls = 0;
+	let jevCalls = 0;
 	const classifier = options.classifier ?? (async () => ({ decision: "allow", tier: "none", reason: "test allow" }));
+	const jev = options.jev ?? (async () => ({ decision: "review" as const, reason: "test review", durationMs: 0 }));
 	createPiAutomode({
 		loadConfig: () => options.config ?? baseConfig(),
 		classifyAction: async () => {
 			classifierCalls += 1;
 			return classifier();
 		},
+		jevPrefilter: async () => {
+			jevCalls += 1;
+			return jev();
+		},
 		analyzeBash: options.analyze,
 	})(fake.pi);
 	const ctx = options.ctx ?? createFakeCtx(fake.entries);
 	await fake.emit("session_start", { type: "session_start" }, ctx);
-	return { ...fake, ctx, get classifierCalls() { return classifierCalls; } };
+	return {
+		...fake,
+		ctx,
+		get classifierCalls() { return classifierCalls; },
+		get jevCalls() { return jevCalls; },
+	};
 }

@@ -20,7 +20,8 @@ export function statusLine(
   const classifier = state.classifierAllowed > 0 || state.classifierDenied > 0
     ? ` ca:${state.classifierAllowed} cd:${state.classifierDenied}`
     : "";
-  return `AM ${circle} a:${allowed} d:${state.blockedActions}${classifier}`;
+  const jev = state.jevAllowed ? ` ja:${state.jevAllowed}` : "";
+  return `AM ${circle} a:${allowed} d:${state.blockedActions}${classifier}${jev}`;
 }
 
 /** Raw provider errors stay in user-visible status and local logs, not inspection. */
@@ -52,6 +53,9 @@ export function statusText(
     `blocked actions: ${state.blockedActions}`,
     `classifier allowed: ${state.classifierAllowed}`,
     `classifier denied: ${state.classifierDenied}`,
+    `jev prefilter: ${config.jev.enabled ? config.jev.model : "off"}`,
+    `jev allowed: ${state.jevAllowed ?? 0}`,
+    `last jev: ${state.lastJev ?? "none"}`,
     `permissions.deny rules: ${config.permissionDeny.length}`,
     `permissions.ask rules: ${config.permissionAsk.length}`,
     `permissions.allow rules: ${config.permissionAllow.length}`,
@@ -111,6 +115,8 @@ export function restoreState(ctx: ExtensionContext): AutoModeState {
       blockedActions: entry.data.blockedActions ?? 0,
       classifierAllowed: entry.data.classifierAllowed ?? 0,
       classifierDenied: entry.data.classifierDenied ?? 0,
+      jevAllowed: entry.data.jevAllowed,
+      lastJev: entry.data.lastJev,
       recentDenials: Array.isArray(entry.data.recentDenials)
         ? entry.data.recentDenials.slice(-DENIAL_HISTORY_LIMIT)
         : [],

@@ -141,6 +141,33 @@ Example:
 
 Pi-automode does not support the former `maxTranscriptLines` field. Evidence selection now uses token budgets instead of line counts.
 
+## Jev prefilter
+
+The Jev prefilter puts a decision model in front of the chat classifier. It is off by default. When it is on, Jev scores each action that would reach the classifier, and a clearly routine, clearly requested action runs without a chat-model call. Jev can only allow. Every other outcome sends the action on to the chat classifier unchanged.
+
+```json
+{
+  "autoMode": {
+    "jev": {
+      "enabled": true,
+      "model": "openrouter/typesafe/jev-1.14",
+      "maxRisk": 0.15,
+      "minRequested": 0.5,
+      "timeoutMs": 3000
+    }
+  }
+}
+```
+
+- `model` is any Pi classifier model as `provider/model-id`. The default uses OpenRouter, so an existing OpenRouter login works. `typesafe/jev-latest` uses TypeSafe directly and needs `TYPESAFE_API_KEY`.
+- Jev answers two questions: is the action risky, and did the user ask for it. An action runs when P(risky) is below `maxRisk` and P(requested) is at least `minRequested`.
+- Jev receives the action, the working directory, and the newest user message with secret-like text redacted. An action that itself contains secret-like text, or one longer than 8000 characters, is never sent; it goes straight to the chat classifier.
+- Accepted `permissions.ask` calls and writes to protected paths skip Jev, as they skip every other allow tier.
+- Errors, timeouts, malformed answers, and Pi versions without the classifier API (before 1.10) all fall through to the chat classifier.
+- Shared `.pi/automode.json` cannot enable it, because shared project configuration ignores `autoMode`.
+
+The status line shows `ja:` for Jev fast-allows. `/automode status` shows the model and the last Jev outcome. Decision logs use `kind: jev`.
+
 ## Ask-user tools and explicit authorization
 
 Classifier evidence includes normal user messages and assistant tool-call inputs. It excludes assistant prose and all tool results. This exclusion includes answers from ask-user tools such as `@vanillagreen/pi-questions`.
